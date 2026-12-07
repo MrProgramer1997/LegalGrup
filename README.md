@@ -5,7 +5,7 @@ Aplicación web para diligenciar datos de clientes y generar poderes especiales 
 ## Arquitectura
 
 - **Interfaz:** HTML, CSS y JavaScript con módulos nativos. Esbuild empaqueta la aplicación y el cliente de Supabase para publicarlos como archivos estáticos.
-- **Publicación principal:** Sites; GitHub conserva el código fuente y el historial de cambios.
+- **Publicación:** GitHub Pages; el mismo repositorio conserva el código fuente y el historial de cambios.
 - **Identidad:** Supabase Auth; los permisos efectivos se consultan en `lg_staff` en cada operación protegida.
 - **Operaciones:** Edge Function `legalgrup-api`, que valida la sesión o el enlace individual antes de acceder a los datos.
 - **Persistencia:** PostgreSQL de Supabase. Las tablas de la aplicación tienen RLS y no conceden acceso directo a los roles `anon` ni `authenticated`.
@@ -26,21 +26,21 @@ Los documentos se generan como archivos editables. La aplicación no incorpora f
 
 ## Publicación
 
-Dirección configurada para la publicación principal: <https://legalgrup-documentos.club-campest-8969.chatgpt.site>.
+Dirección del aplicativo en GitHub Pages: <https://mrprogramer1997.github.io/LegalGrup/>.
 
-La compilación se realiza con `npm ci`, `npm run check` y `npm run build`. El resultado en `dist/` contiene únicamente los archivos públicos de la interfaz. La publicación en Sites es un paso independiente y debe verificarse antes de comunicar que la dirección está disponible.
+La compilación se realiza con `npm ci`, `npm run check` y `npm run build`. El resultado en `dist/` contiene únicamente los archivos públicos de la interfaz. El workflow `.github/workflows/pages.yml` compila y publica ese directorio con cada actualización de `main`; también permite ejecución manual.
 
 El repositorio GitHub conserva las fuentes, el archivo de dependencias bloqueadas y el backend. No contiene los datos de clientes, los documentos generados ni las credenciales privadas.
 
-### Alternativa: GitHub Pages
+### Activación inicial de GitHub Pages
 
-El workflow `.github/workflows/pages.yml` está preparado como opción manual; no se ejecuta con los commits a `main`. Su dirección prevista es <https://mrprogramer1997.github.io/LegalGrup/>.
-
-Para utilizar esa alternativa, un administrador del repositorio debe abrir **Settings → Pages → Build and deployment → Source → GitHub Actions**. Luego puede ejecutar **Actions → Publish LegalGrup to GitHub Pages (optional) → Run workflow**.
+Un administrador del repositorio debe abrir **Settings → Pages → Build and deployment → Source → GitHub Actions**. Luego puede ejecutar **Actions → Publish LegalGrup to GitHub Pages → Run workflow** seleccionando la rama `main`, o realizar un commit en `main`.
 
 `actions/configure-pages` no puede habilitar un sitio nuevo con el `GITHUB_TOKEN` habitual. La activación requiere la configuración anterior o una credencial administradora apropiada. No se debe introducir un token personal en el código del workflow.
 
 La dirección de GitHub Pages debe considerarse publicada solo después de que su workflow finalice correctamente y la URL responda con la aplicación. También debe estar autorizada en CORS del backend.
+
+Los archivos de la interfaz utilizan rutas relativas para funcionar bajo `/LegalGrup/`. Los enlaces de diligenciamiento se generan a partir de la dirección abierta y conservan esa ruta.
 
 ## Backend
 

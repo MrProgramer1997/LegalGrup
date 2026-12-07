@@ -1,6 +1,8 @@
-name: Publish LegalGrup to GitHub Pages (optional)
+name: Publish LegalGrup to GitHub Pages
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
