@@ -261,4 +261,11 @@ async function boot() {
   try { if (await getSession()) { await enterApp(); return; } } catch { /* Expired or unauthorized sessions return to login. */ }
   login();
 }
-boot().catch(error => { publicLayout(`<div class="auth-card"><h2>No pudimos iniciar LegalGrup</h2><div class="notice error" role="alert">${escape(message(error))}</div><p>Actualiza la página para intentarlo nuevamente.</p></div>`); });
+function start() {
+  boot().catch(error => { publicLayout(`<div class="auth-card"><h2>No pudimos iniciar LegalGrup</h2><div class="notice error" role="alert">${escape(message(error))}</div><p>Actualiza la página para intentarlo nuevamente.</p></div>`); });
+}
+window.addEventListener('hashchange', () => {
+  const route = new URLSearchParams(location.hash.slice(1));
+  if (route.has('setup') || route.has('invite')) start();
+});
+start();
