@@ -125,13 +125,27 @@ async function navigate(view, payload) {
       html = pageHeader('Documentos', 'Consulta, descarga y revisa el historial de tus poderes.', '<button class="button primary" data-nav="create">' + icon('create') + 'Nuevo poder</button>') + `<section class="panel"><form id="search-form" class="search-bar"><label class="search-field">${icon('search')}<span class="sr-only">Buscar documentos</span><input name="search" value="${escape(state.search)}" placeholder="Nombre, cédula o radicado" maxlength="100"></label><label><span class="sr-only">Estado</span><select name="status"><option value="">Todos los estados</option><option value="generated" ${state.status === 'generated' ? 'selected' : ''}>Activos</option><option value="void" ${state.status === 'void' ? 'selected' : ''}>Anulados</option></select></label><button class="button secondary" type="submit">Buscar</button></form>${documentTable(result.rows)}<div class="pagination"><span>${Number(result.count || 0)} documentos · Página ${state.page + 1} de ${Math.max(1, Math.ceil((result.count || 0) / 25))}</span><div><button class="button small secondary" data-action="previous" ${state.page === 0 ? 'disabled' : ''}>Anterior</button><button class="button small secondary" data-action="next" ${(state.page + 1) * 25 >= result.count ? 'disabled' : ''}>Siguiente</button></div></div></section>`;
     } else if (view === 'create') {
       const row = payload;
-      html = pageHeader(row ? 'Revisa los datos del cliente' : 'Crea un nuevo poder', 'Al guardar, se genera el Word y se registra la operación.') + `<div class="form-layout"><section class="panel form-panel"><h2>Información del cliente</h2><p class="muted">Completa todos los campos antes de generar el documento.</p>${row ? `<div class="notice ${row.issue ? 'warning' : ''}">Fila ${Number(row.source_row)} de la carga inicial. ${escape(row.issue || 'Verifica los datos antes de continuar.')} El registro original se conserva.</div>` : ''}${powerForm(row || {})}<div id="generation-result" aria-live="polite"></div></section><aside class="form-guide"><span class="guide-number">01—03</span><h3>Todo listo en tres pasos</h3><ol><li><strong>Revisa la identidad</strong><span>Nombre completo, cédula y ciudad de domicilio.</span></li><li><strong>Asigna el proceso</strong><span>Selecciona el abogado y confirma el radicado de 23 dígitos.</span></li><li><strong>Genera y descarga</strong><span>Obtén el poder en Word. Su historial queda en el panel.</span></li></ol><div class="guide-note">${icon('documents')}<p>Se utiliza la plantilla de poder registrada en LegalGrup. La fecha se toma de la hora de Colombia.</p></div></aside></div>`;
+      let existingClients = '';
+      if (!row) {
+        try {
+          const records = await api('imports');
+          if (version !== viewVersion) return;
+          state.imports = records;
+          const pending = records.filter(record => !record.document_id);
+          existingClients = pending.length ? `<form id="existing-client-form" class="notice"><label>Usar un cliente ya registrado<select name="import_id" required><option value="">Selecciona el cliente del Excel</option>${pending.map(record => `<option value="${Number(record.id)}">${escape(record.original.nombre)} · ${escape(record.original.cedula || 'Sin cédula')}${record.issue ? ' · Por revisar' : ''}</option>`).join('')}</select></label><button type="submit" class="button secondary small">Cargar datos automáticamente</button><p class="small">Se completan el nombre, la cédula, la ciudad, el abogado y el radicado. También puedes registrar un cliente nuevo abajo.</p></form>` : '';
+        } catch {
+          existingClients = '<div class="notice">No se pudo cargar el listado de clientes. Puedes ingresar los datos manualmente o consultar <button type="button" class="text-button" data-nav="imports">Clientes importados</button>.</div>';
+        }
+      } else {
+        existingClients = '<div class="button-row"><button type="button" class="button small secondary" data-nav="create">Registrar otro cliente</button></div>';
+      }
+      html = pageHeader(row ? 'Revisa los datos del cliente' : 'Crea un nuevo poder', 'Al guardar, se genera el Word y se registra la operación.') + `<div class="form-layout"><section class="panel form-panel"><h2>Información del cliente</h2><p class="muted">Completa todos los campos antes de generar el documento.</p>${existingClients}${row ? `<div class="notice ${row.issue ? 'warning' : ''}">Fila ${Number(row.source_row)} de la carga inicial. ${escape(row.issue || 'Verifica los datos antes de continuar.')} El registro original se conserva.</div>` : ''}${powerForm(row || {})}<div id="generation-result" aria-live="polite"></div></section><aside class="form-guide"><span class="guide-number">01—03</span><h3>Todo listo en tres pasos</h3><ol><li><strong>Revisa la identidad</strong><span>Nombre completo, cédula y ciudad de domicilio.</span></li><li><strong>Asigna el proceso</strong><span>Carga el cliente existente o pega su radicado completo. El contador indica cuántos dígitos faltan.</span></li><li><strong>Genera y descarga</strong><span>Obtén el poder en Word. Su historial queda en el panel.</span></li></ol><div class="guide-note">${icon('documents')}<p>Se utiliza la plantilla de poder registrada en LegalGrup. La fecha se toma de la hora de Colombia.</p></div></aside></div>`;
     } else if (view === 'imports') {
       const rows = await api('imports'); if (version !== viewVersion) return; state.imports = rows;
       html = pageHeader('Clientes importados', 'Revisa la carga inicial y convierte cada registro válido en un poder.') + `<div class="notice">Esta lista corresponde al Excel cargado inicialmente. Los cambios realizados en un Excel local no se sincronizan automáticamente. Para nuevos clientes utiliza «Nuevo poder» o un enlace individual.</div><section class="panel"><div class="panel-heading"><div><h2>Registros de la carga inicial</h2><p>${rows.length} filas · Los datos originales se conservan.</p></div></div><div class="table-scroll"><table><thead><tr><th>Fila</th><th>Cliente</th><th>Proceso</th><th>Revisión</th><th>Acción</th></tr></thead><tbody>${rows.map(row => `<tr><td class="muted">${Number(row.source_row)}</td><td><strong>${escape(row.original.nombre)}</strong><small>C.C. ${escape(row.original.cedula || 'Sin cédula')}</small></td><td><span class="mono">${escape(row.original.radicado)}</span><small>${escape(row.original.codigo_abogado)} · ${escape(row.original.ciudad)}</small></td><td>${row.document_id ? badge('Procesado', 'success') : row.issue ? badge('Por revisar', 'warning') : badge('Por generar', 'neutral')}${row.issue ? `<small class="issue-text">${escape(row.issue)}</small>` : ''}</td><td>${row.document_id ? `<button class="button small secondary" data-action="download" data-id="${escape(row.document_id)}">${icon('download')}Word</button>` : `<button class="button small secondary" data-action="review" data-id="${Number(row.id)}">Revisar y generar</button>`}</td></tr>`).join('')}</tbody></table></div></section>`;
     } else if (view === 'invites') {
       const rows = await api('invites'); if (version !== viewVersion) return; state.invites = rows;
-      html = pageHeader('Enlaces para clientes', 'Invita a un cliente a completar sus datos y generar su poder.') + `<div class="form-layout"><section class="panel form-panel"><h2>Crear enlace individual</h2><p class="muted">Define el proceso y el abogado. El cliente completará sus datos personales.</p><form id="invite-form">${errorBox()}<fieldset>${formLabel('Radicado del proceso', 'radicado', '', 'required maxlength="40" inputmode="numeric" placeholder="23 dígitos"')}<label>Abogado asignado<select name="lawyer_code" required>${lawyerOptions('')}</select></label><button class="button primary" type="submit">${icon('invites')}Crear enlace</button></fieldset></form><div id="invite-result" aria-live="polite"></div></section><aside class="form-guide"><h3>Personal y de un solo uso</h3><p>El enlace vence 72 horas después de su creación. Al generar el poder, deja de aceptar nuevos envíos.</p><p>Copia el enlace y compártelo únicamente con el cliente correspondiente.</p><p class="small">El enlace completo se muestra al crearlo. Si lo pierdes, crea uno nuevo y revoca el anterior.</p></aside></div><section class="panel spaced"><div class="panel-heading"><h2>Enlaces recientes</h2></div>${rows.length ? `<div class="table-scroll"><table><thead><tr><th>Radicado / abogado</th><th>Creado</th><th>Vence</th><th>Estado</th><th>Acción</th></tr></thead><tbody>${rows.map(row => { const inactive = row.used_at || row.revoked_at || Date.parse(row.expires_at) <= Date.now(); return `<tr><td><span class="mono">${escape(row.radicado)}</span><small>${escape(row.lawyer_code)}</small></td><td>${escape(date(row.created_at))}</td><td>${escape(date(row.expires_at))}</td><td>${row.revoked_at ? badge('Revocado', 'neutral') : row.used_at ? badge('Utilizado', 'success') : inactive ? badge('Vencido', 'warning') : badge('Disponible', 'success')}</td><td>${!inactive && state.me.role === 'admin' ? `<button class="text-button danger-text" data-action="revoke" data-id="${escape(row.id)}">Revocar</button>` : '—'}</td></tr>`; }).join('')}</tbody></table></div>` : empty('Aún no hay enlaces', 'Crea el primer enlace desde el formulario.')}</section>`;
+      html = pageHeader('Enlaces para clientes', 'Invita a un cliente a completar sus datos y generar su poder.') + `<div class="form-layout"><section class="panel form-panel"><h2>Crear enlace individual</h2><p class="muted">Define el proceso y el abogado. El cliente completará sus datos personales.</p><form id="invite-form">${errorBox()}<fieldset>${formLabel('Radicado judicial', 'radicado', '', 'required maxlength="40" inputmode="numeric" placeholder="Pega el radicado completo" aria-describedby="invite-radicado-help"')}<p class="field-help" id="invite-radicado-help"><span data-radicado-count aria-live="polite"></span> · Puedes pegar el número con guiones.</p><label>Abogado asignado<select name="lawyer_code" required>${lawyerOptions('')}</select></label><button class="button primary" type="submit">${icon('invites')}Crear enlace</button></fieldset></form><div id="invite-result" aria-live="polite"></div></section><aside class="form-guide"><h3>Personal y de un solo uso</h3><p>El enlace vence 72 horas después de su creación. Al generar el poder, deja de aceptar nuevos envíos.</p><p>Copia el enlace y compártelo únicamente con el cliente correspondiente.</p><p class="small">El enlace completo se muestra al crearlo. Si lo pierdes, crea uno nuevo y revoca el anterior.</p></aside></div><section class="panel spaced"><div class="panel-heading"><h2>Enlaces recientes</h2></div>${rows.length ? `<div class="table-scroll"><table><thead><tr><th>Radicado / abogado</th><th>Creado</th><th>Vence</th><th>Estado</th><th>Acción</th></tr></thead><tbody>${rows.map(row => { const inactive = row.used_at || row.revoked_at || Date.parse(row.expires_at) <= Date.now(); return `<tr><td><span class="mono">${escape(row.radicado)}</span><small>${escape(row.lawyer_code)}</small></td><td>${escape(date(row.created_at))}</td><td>${escape(date(row.expires_at))}</td><td>${row.revoked_at ? badge('Revocado', 'neutral') : row.used_at ? badge('Utilizado', 'success') : inactive ? badge('Vencido', 'warning') : badge('Disponible', 'success')}</td><td>${!inactive && state.me.role === 'admin' ? `<button class="text-button danger-text" data-action="revoke" data-id="${escape(row.id)}">Revocar</button>` : '—'}</td></tr>`; }).join('')}</tbody></table></div>` : empty('Aún no hay enlaces', 'Crea el primer enlace desde el formulario.')}</section>`;
     } else if (view === 'audit') {
       const rows = await api('audit'); if (version !== viewVersion) return;
       html = pageHeader('Trazabilidad', 'Consulta las 200 operaciones más recientes del sistema.') + `<section class="panel">${auditTable(rows)}</section>`;
@@ -154,16 +168,40 @@ function auditTable(rows) {
 }
 function powerForm(row, isClient = false) {
   const data = row.original || {};
-  return `<form id="power-form">${errorBox()}<fieldset><div class="form-grid">${formLabel('Nombre completo', 'client_name', data.nombre || '', 'required minlength="2" maxlength="150" autocomplete="name"')}${formLabel('Cédula de ciudadanía', 'identification', data.cedula || '', 'required inputmode="numeric" maxlength="30" autocomplete="off"')}${formLabel('Ciudad de domicilio', 'city', data.ciudad || '', 'required minlength="2" maxlength="100" autocomplete="address-level2"')}${!isClient ? formLabel('Radicado del proceso', 'radicado', data.radicado || '', 'required inputmode="numeric" maxlength="40" placeholder="23 dígitos"') + `<label class="span-2">Abogado asignado<select name="lawyer_code" required>${lawyerOptions(data.codigo_abogado)}</select></label>` : ''}</div><label class="check-label"><input type="checkbox" name="accepted" required><span>${isClient ? 'Confirmo que revisé mis datos y autorizo su uso por LegalGrup para elaborar y gestionar este poder.' : 'Confirmo que revisé los datos del cliente, el radicado y el abogado asignado.'}</span></label><button class="button primary" type="submit">${icon('create')}Guardar y generar Word</button><p class="field-help">El documento se guarda en LegalGrup al generarlo. Todos los campos son obligatorios.</p></fieldset></form>`;
+  return `<form id="power-form">${errorBox()}<fieldset><div class="form-grid">${formLabel('Nombre completo', 'client_name', data.nombre || '', 'required minlength="2" maxlength="150" autocomplete="name"')}${formLabel('Cédula de ciudadanía', 'identification', data.cedula || '', 'required inputmode="numeric" maxlength="30" autocomplete="off"')}${formLabel('Ciudad de domicilio', 'city', data.ciudad || '', 'required minlength="2" maxlength="100" autocomplete="address-level2"')}${!isClient ? `<div class="span-2">${formLabel('Radicado judicial', 'radicado', data.radicado || '', 'required inputmode="numeric" maxlength="40" placeholder="Pega el radicado completo" aria-describedby="radicado-help"')}<p class="field-help" id="radicado-help"><span data-radicado-count aria-live="polite"></span> · Ejemplo: 66001-31-05-001-2026-00001-00. Se permiten guiones y espacios.</p></div>` + `<label class="span-2">Abogado asignado<select name="lawyer_code" required>${lawyerOptions(data.codigo_abogado)}</select></label>` : ''}</div><label class="check-label"><input type="checkbox" name="accepted" required><span>${isClient ? 'Confirmo que revisé mis datos y autorizo su uso por LegalGrup para elaborar y gestionar este poder.' : 'Confirmo que revisé los datos del cliente, el radicado y el abogado asignado.'}</span></label><button class="button primary" type="submit">${icon('create')}Guardar y generar Word</button><p class="field-help">El documento se guarda en LegalGrup al generarlo. Todos los campos son obligatorios.</p></fieldset></form>`;
+}
+function radicadoDigits(value) { return String(value ?? '').replace(/[-\s]/g, ''); }
+function radicadoError(value) {
+  const digits = radicadoDigits(value);
+  if (!/^\d*$/.test(digits)) return 'El radicado solo admite números, guiones y espacios.';
+  return digits.length === 23 ? '' : 'El radicado contiene ' + digits.length + ' de 23 dígitos. ' + (digits.length < 23 ? 'Faltan ' + (23 - digits.length) + '.' : 'Sobran ' + (digits.length - 23) + '.');
+}
+function bindRadicadoCounter(form) {
+  const field = form?.querySelector('[name="radicado"]');
+  const counter = form?.querySelector('[data-radicado-count]');
+  if (!field || !counter) return;
+  const refresh = () => {
+    const digits = radicadoDigits(field.value);
+    const error = radicadoError(field.value);
+    counter.textContent = /^\d*$/.test(digits) ? digits.length + ' / 23 dígitos' + (digits.length === 23 ? ' · Longitud correcta' : '') : 'Solo números, guiones y espacios';
+    counter.classList.toggle('error-text', !!field.value && !!error);
+  };
+  field.addEventListener('input', refresh);
+  refresh();
 }
 function bindPowerForm(token, row) {
   const form = document.querySelector('#power-form'); let requestId = crypto.randomUUID(); let result;
+  bindRadicadoCounter(form);
   form.addEventListener('input', () => { requestId = crypto.randomUUID(); });
   form.addEventListener('submit', async event => {
     event.preventDefault(); const fields = new FormData(form); formError(form, '');
     const values = Object.fromEntries(fields);
     if (!/^\d{3,15}$/.test(String(values.identification).replace(/[. ]/g, ''))) return formError(form, 'Revisa la cédula: debe contener entre 3 y 15 números.');
-    if (!token && !/^\d{23}$/.test(String(values.radicado).replace(/[- ]/g, ''))) return formError(form, 'El radicado debe contener 23 dígitos. Puedes incluir guiones o espacios.');
+    if (!token) {
+      const invalidRadicado = radicadoError(values.radicado);
+      if (invalidRadicado) return formError(form, invalidRadicado);
+      values.radicado = radicadoDigits(values.radicado);
+    }
     busy(form, true);
     try {
       result = await api(token ? 'client_generate' : 'generate', { ...values, token: token || undefined, import_id: row?.id || undefined, accepted: fields.get('accepted') === 'on', request_id: requestId });
@@ -179,12 +217,22 @@ function bindPowerForm(token, row) {
   });
 }
 function bindPageForms() {
+  document.querySelector('#existing-client-form')?.addEventListener('submit', event => {
+    event.preventDefault();
+    const id = String(new FormData(event.currentTarget).get('import_id'));
+    const selected = state.imports.find(row => String(row.id) === id && !row.document_id);
+    if (!selected) return toast('Selecciona un cliente pendiente de procesar.');
+    navigate('create', selected);
+  });
+  bindRadicadoCounter(document.querySelector('#invite-form'));
   document.querySelector('#search-form')?.addEventListener('submit', event => {
     event.preventDefault(); const fields = new FormData(event.currentTarget); state.search = String(fields.get('search')).trim(); state.status = String(fields.get('status')); state.page = 0; navigate('documents');
   });
   document.querySelector('#invite-form')?.addEventListener('submit', async event => {
     event.preventDefault(); const form = event.currentTarget; const fields = new FormData(form); formError(form, '');
-    if (!/^\d{23}$/.test(String(fields.get('radicado')).replace(/[- ]/g, ''))) return formError(form, 'El radicado debe contener 23 dígitos.');
+    const invalidRadicado = radicadoError(fields.get('radicado'));
+    if (invalidRadicado) return formError(form, invalidRadicado);
+    fields.set('radicado', radicadoDigits(fields.get('radicado')));
     busy(form, true);
     try {
       const result = await api('invite_create', Object.fromEntries(fields));
